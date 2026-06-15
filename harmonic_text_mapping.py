@@ -1,5 +1,6 @@
 import math
 import re
+import unicodedata
 from collections import Counter
 
 class HarmonicTextMapping:
@@ -22,7 +23,7 @@ class HarmonicTextMapping:
             'he': {
                 'א': 1, 'ב': 2, 'ג': 3, 'ד': 4, 'ה': 5, 'ו': 6, 'ז': 7, 'ח': 8, 'ט': 9,
                 'י': 1, 'כ': 2, 'ל': 3, 'מ': 4, 'נ': 5, 'ס': 6, 'ע': 7, 'פ': 8, 'צ': 9,
-                'ק': 1, 'ר': 2, 'ש': 3, 'ת': 400 # 400 reduces to 4 (4+0+0=4)
+                'ק': 1, 'ר': 2, 'ש': 3, 'ת': 4
             }
         }
         # Expand to include all Unicode characters, mapping them to a 1-9 cycle
@@ -34,8 +35,8 @@ class HarmonicTextMapping:
         # This ensures all languages are supported, even if not fully harmonically mapped yet
         for i in range(0x10000): # Covers basic multilingual plane
             char = chr(i)
-            if char not in full_map and char.isalpha():
-                full_map[char.lower()] = (ord(char.lower()) - ord('a')) % 9 + 1
+            if char not in full_map and unicodedata.category(char).startswith('L'):  # L = Letter
+                full_map[char.lower()] = (ord(char.lower()) % 9) + 1
         
         return full_map
 
@@ -56,11 +57,11 @@ class HarmonicTextMapping:
 
     def _clean_text(self, text):
         # Remove punctuation and numbers, keep only letters and spaces
-        return re.sub(r'[^\p{L}\s]', '', text, flags=re.UNICODE)
+        return ''.join(char for char in text if unicodedata.category(char).startswith('L') or char.isspace())
 
     def analyze_text(self, text):
         cleaned_text = self._clean_text(text)
-        if not cleaned_text:
+        if not cleaned_text or not cleaned_text.strip():
             return {
                 'original_text': text,
                 'cleaned_text': cleaned_text,
@@ -73,18 +74,18 @@ class HarmonicTextMapping:
                 'suitability': 'General'
             }
 
-        harmonic_sequence = ''.join(self._classify_char(char) for char in cleaned_text if char.isalpha())
+        harmonic_sequence = ''.join(self._classify_char(char) for char in cleaned_text if unicodedata.category(char).startswith('L'))
         category_counts = Counter(harmonic_sequence)
-        total_classified_chars = sum(category_counts[cat] for cat in ['A', 'B', 'C'])
+        total_classified_chars = sum(category_counts.get(cat, 0) for cat in ['A', 'B', 'C'])
 
         # Coherence Score Calculation (updated for better balance)
         if total_classified_chars == 0:
             coherence_score = 0.0
         else:
             # Normalize counts to a 0-1 scale
-            norm_A = category_counts['A'] / total_classified_chars
-            norm_B = category_counts['B'] / total_classified_chars
-            norm_C = category_counts['C'] / total_classified_chars
+            norm_A = category_counts.get('A', 0) / total_classified_chars
+            norm_B = category_counts.get('B', 0) / total_classified_chars
+            norm_C = category_counts.get('C', 0) / total_classified_chars
 
             # Calculate deviation from ideal balance (e.g., 33% each)
             dev_A = abs(norm_A - 0.333)
